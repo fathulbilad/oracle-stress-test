@@ -1,0 +1,74 @@
+{
+  "name": "OTP Oracle POC",
+  "tenant": "otp-oracle-poc",
+  "defaultWorkspace": "dir:$PWD",
+  "safeModeNote": "Default importer behavior assigns only the first card so the whole board does not run at once. Use --ready-all if you intentionally want every card assigned immediately.",
+  "tasks": [
+    {
+      "title": "OTP POC 01 — Review requirements and architecture",
+      "assignee": "researcher",
+      "priority": 1,
+      "body": "Read AGENTS.md and otp-oracle-poc-codex.md. Review the OTP POC requirements and produce research/01-requirements-review.md. Focus on: final architecture Client -> OpenResty -> Node.js TypeScript API -> Oracle, first local implementation Node.js -> Oracle, no Redis, no microservices, no OpenResty between Node.js and Oracle, atomic OTP verification, Oracle as source of truth, and 20 req/s user target with roughly 40 API operations/sec. Only create or edit markdown files. Do not implement code yet."
+    },
+    {
+      "title": "OTP POC 02 — Create implementation plan",
+      "assignee": "analyst",
+      "priority": 1,
+      "body": "Read AGENTS.md, otp-oracle-poc-codex.md, and research/01-requirements-review.md if it exists. Create docs/implementation-plan.md. Break the implementation into clear steps: project scaffold, Oracle schema, env config, Oracle pool, OTP utilities, request endpoint, verify endpoint, attempt handling, rate limiting, OpenResty config, README curl tests, and review checklist. Only create or edit markdown files."
+    },
+    {
+      "title": "OTP POC 03 — Scaffold Node.js TypeScript project",
+      "assignee": "default",
+      "priority": 2,
+      "body": "Read AGENTS.md and otp-oracle-poc-codex.md. Implement only the project skeleton for otp-oracle-poc: package.json, tsconfig.json, .env.example, src/app.ts, src/server.ts, src/config/env.ts, src/middleware/error.middleware.ts, and src/middleware/rate-limit.middleware.ts. Use Express unless AGENTS.md says otherwise. Keep code simple and readable. Do not implement OTP repository logic yet."
+    },
+    {
+      "title": "OTP POC 04 — Create Oracle schema migration",
+      "assignee": "default",
+      "priority": 2,
+      "body": "Read otp-oracle-poc-codex.md. Create sql/001_create_otp_request.sql with table OTP_REQUEST and indexes exactly aligned with the spec. Include status values as comments. Do not create extra tables unless absolutely necessary. Keep Oracle SQL simple."
+    },
+    {
+      "title": "OTP POC 05 — Implement Oracle pool and OTP repository",
+      "assignee": "default",
+      "priority": 2,
+      "body": "Implement src/db/oracle.ts and src/otp/otp.repository.ts. Use oracledb connection pooling with poolMin=1, poolMax=10, poolIncrement=1. Do not create a new connection manually per request. Repository must support creating OTP requests, atomic verification update using rowsAffected, failed attempt increment, and status lock handling. Follow the SQL rules in otp-oracle-poc-codex.md."
+    },
+    {
+      "title": "OTP POC 06 — Implement OTP utilities and request endpoint",
+      "assignee": "default",
+      "priority": 2,
+      "body": "Implement src/otp/otp.utils.ts, src/otp/otp.service.ts, and src/otp/otp.routes.ts for POST /api/otp/request. Generate a 6-digit OTP, hash it with HMAC SHA-256 using otp + requestId + OTP_SECRET, store only OTP_HASH, return maskedEmail and otpForLocalTest only for local testing. Validate request body with zod. Keep email-token validation simple/dummy for local POC unless AGENTS.md says otherwise."
+    },
+    {
+      "title": "OTP POC 07 — Implement OTP verify endpoint atomically",
+      "assignee": "default",
+      "priority": 2,
+      "body": "Implement POST /api/otp/verify. Hash submitted OTP the same way as request endpoint. Use one atomic UPDATE to mark the OTP as USED where REQUEST_ID, OTP_HASH, STATUS='ACTIVE', EXPIRED_AT > SYSTIMESTAMP, and ATTEMPT_COUNT < MAX_ATTEMPT match. Check rowsAffected: 1 means success, 0 means wrong/expired/used/locked. On failed verification, increment attempt count and lock when max attempt is reached. Do not use SELECT OTP then UPDATE OTP."
+    },
+    {
+      "title": "OTP POC 08 — Add rate limiting and validation hardening",
+      "assignee": "default",
+      "priority": 3,
+      "body": "Add basic in-memory rate limiting for local POC only. POST /api/otp/request should be limited per email/token shape; POST /api/otp/verify should be limited per requestId. Enforce zod validation for both endpoints. Document clearly that in-memory rate limit is not enough for multi-node production and production should rely on OpenResty + Oracle attempt locking because Redis is not allowed."
+    },
+    {
+      "title": "OTP POC 09 — Add OpenResty reverse proxy config",
+      "assignee": "default",
+      "priority": 3,
+      "body": "Create openresty/nginx.conf. OpenResty must be only the front gate: Client -> OpenResty -> Node.js API -> Oracle. Add reverse proxy to 127.0.0.1:3000, per-IP rate limiting, timeout control, request body limit, and security headers if simple. Do not put OpenResty between Node.js and Oracle."
+    },
+    {
+      "title": "OTP POC 10 — Write README and curl test plan",
+      "assignee": "writer",
+      "priority": 3,
+      "body": "Write README.md using otp-oracle-poc-codex.md and the implemented project. Include architecture diagrams, setup, npm scripts, .env.example explanation, Oracle migration instruction, curl examples for /api/otp/request and /api/otp/verify, same OTP replay test, OpenResty optional proxy test, and load-test target notes. Keep it simple and readable."
+    },
+    {
+      "title": "OTP POC 11 — Review security and race-condition behavior",
+      "assignee": "reviewer",
+      "priority": 4,
+      "body": "Review the implemented POC against otp-oracle-poc-codex.md. Create docs/review.md. Check: no raw OTP stored, HMAC includes requestId and OTP_SECRET, Oracle pool is used, atomic update prevents double-use race condition, failed attempts increment, LOCKED status works, no Redis, OpenResty is only reverse proxy, README curl flow works, and source code is simple. Do not over-engineer."
+    }
+  ]
+}
