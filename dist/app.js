@@ -7,6 +7,7 @@ exports.createApp = createApp;
 const express_1 = __importDefault(require("express"));
 const error_middleware_js_1 = require("./middleware/error.middleware.js");
 const rate_limit_middleware_js_1 = require("./middleware/rate-limit.middleware.js");
+const otp_routes_js_1 = require("./otp/otp.routes.js");
 function createApp() {
     const app = (0, express_1.default)();
     app.use(express_1.default.json({ limit: '1mb' }));
@@ -14,6 +15,7 @@ function createApp() {
         res.json({ success: true, status: 'ok' });
     });
     app.use('/api', rate_limit_middleware_js_1.apiRateLimitMiddleware);
+    app.use('/api/otp', otp_routes_js_1.otpRouter);
     app.use(error_middleware_js_1.notFoundMiddleware);
     app.use(error_middleware_js_1.errorMiddleware);
     return app;

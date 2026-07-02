@@ -1,6 +1,7 @@
 import express from 'express';
 import { errorMiddleware, notFoundMiddleware } from './middleware/error.middleware.js';
 import { apiRateLimitMiddleware } from './middleware/rate-limit.middleware.js';
+import { otpRouter } from './otp/otp.routes.js';
 
 export function createApp() {
   const app = express();
@@ -12,6 +13,7 @@ export function createApp() {
   });
 
   app.use('/api', apiRateLimitMiddleware);
+  app.use('/api/otp', otpRouter);
 
   app.use(notFoundMiddleware);
   app.use(errorMiddleware);
