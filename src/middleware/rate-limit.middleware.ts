@@ -11,21 +11,40 @@ type RateLimitEntry = {
   resetAt: number;
 };
 
-export function createRateLimitMiddleware(options: RateLimitOptions): RequestHandler {
+export type InMemoryRateLimiter = {
+  consume(key: string): boolean;
+};
+
+export function createInMemoryRateLimiter(options: RateLimitOptions): InMemoryRateLimiter {
   const buckets = new Map<string, RateLimitEntry>();
 
-  return (req, res, next) => {
-    const now = Date.now();
-    const key = options.keyGenerator?.(req) ?? req.ip ?? 'unknown';
-    const current = buckets.get(key);
+  return {
+    consume(key: string): boolean {
+      const now = Date.now();
+      const current = buckets.get(key);
 
-    if (!current || current.resetAt <= now) {
-      buckets.set(key, { count: 1, resetAt: now + options.windowMs });
-      next();
-      return;
+      if (!current || current.resetAt <= now) {
+        buckets.set(key, { count: 1, resetAt: now + options.windowMs });
+        return true;
+      }
+
+      if (current.count >= options.maxRequests) {
+        return false;
+      }
+
+      current.count += 1;
+      return true;
     }
+  };
+}
 
-    if (current.count >= options.maxRequests) {
+export function createRateLimitMiddleware(options: RateLimitOptions): RequestHandler {
+  const limiter = createInMemoryRateLimiter(options);
+
+  return (req, res, next) => {
+    const key = options.keyGenerator?.(req) ?? req.ip ?? 'unknown';
+
+    if (!limiter.consume(key)) {
       res.status(429).json({
         success: false,
         message: 'Too many requests'
@@ -33,7 +52,6 @@ export function createRateLimitMiddleware(options: RateLimitOptions): RequestHan
       return;
     }
 
-    current.count += 1;
     next();
   };
 }

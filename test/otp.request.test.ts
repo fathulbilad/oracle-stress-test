@@ -143,6 +143,95 @@ test('POST /api/otp/request validates the body and returns service response', as
   }
 });
 
+test('POST /api/otp/request rejects extra fields before calling service', async () => {
+  const { createOtpRouter } = await import('../src/otp/otp.routes.js');
+
+  let called = false;
+  const app = express();
+  app.use(express.json());
+  app.use(
+    '/api/otp',
+    createOtpRouter({
+      requestOtp: async () => {
+        called = true;
+        return {
+          success: true,
+          requestId: 'request-1',
+          maskedEmail: 'n*****y@example.com'
+        };
+      },
+      verifyOtp: async () => ({ success: true, message: 'OTP verified successfully' })
+    })
+  );
+
+  const server = await listen(app);
+  try {
+    const response = await fetch(`${server.url}/api/otp/request`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: 'dummy-email-token', otp: '123456' })
+    });
+
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {
+      success: false,
+      message: 'Invalid request body'
+    });
+    assert.equal(called, false);
+  } finally {
+    await server.close();
+  }
+});
+
+test('POST /api/otp/request rate limits by normalized email token shape', async () => {
+  const { createOtpRouter } = await import('../src/otp/otp.routes.js');
+
+  const calls: unknown[] = [];
+  const app = express();
+  app.use(express.json());
+  app.use(
+    '/api/otp',
+    createOtpRouter({
+      requestOtp: async (input: unknown) => {
+        calls.push(input);
+        return {
+          success: true,
+          requestId: `request-${calls.length}`,
+          maskedEmail: 'n*****y@example.com'
+        };
+      },
+      verifyOtp: async () => ({ success: true, message: 'OTP verified successfully' })
+    })
+  );
+
+  const server = await listen(app);
+  try {
+    for (let i = 0; i < 5; i += 1) {
+      const response = await fetch(`${server.url}/api/otp/request`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token: '  Dummy-Email-Token  ' })
+      });
+      assert.equal(response.status, 200);
+    }
+
+    const limitedResponse = await fetch(`${server.url}/api/otp/request`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: 'dummy-email-token' })
+    });
+
+    assert.equal(limitedResponse.status, 429);
+    assert.deepEqual(await limitedResponse.json(), {
+      success: false,
+      message: 'Too many requests'
+    });
+    assert.equal(calls.length, 5);
+  } finally {
+    await server.close();
+  }
+});
+
 async function listen(app: express.Express): Promise<{ url: string; close: () => Promise<void> }> {
   const server = createServer(app);
 
